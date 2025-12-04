@@ -1,0 +1,389 @@
+!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Water Distribution System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
+    body {
+      font-family: 'Inter', sans-serif;
+      background: #f0f4f8;
+      color: #333;
+    }
+    .page {
+      display: none;
+    }
+    .page.active {
+      display: block;
+    }
+    .nav-link {
+      @apply text-white py-2 px-4 rounded-full transition-all duration-300;
+    }
+    .nav-link.active {
+      @apply bg-white text-blue-600 shadow-md;
+    }
+    
+    /* Custom chart styling for better visibility */
+    .chart-container {
+      width: 100%;
+      height: 300px;
+    }
+  </style>
+</head>
+<body class="bg-blue-500 min-h-screen flex flex-col items-center p-4">
+
+  <div class="bg-white rounded-3xl shadow-xl w-full max-w-4xl p-6 md:p-10 mb-8">
+    <header class="text-center mb-8">
+      <h1 class="text-3xl md:text-4xl font-bold text-blue-600 mb-2">💧 Water Distribution System</h1>
+      <p class="text-sm text-gray-500">A real-time, multi-user management dashboard.</p>
+      <div id="user-info" class="text-xs text-gray-400 mt-2"></div>
+    </header>
+
+    <nav class="flex justify-center flex-wrap gap-2 md:gap-4 mb-8">
+      <a href="#" class="nav-link bg-blue-500 hover:bg-blue-600 active" onclick="navigate('home')">Home</a>
+      <a href="#" class="nav-link bg-blue-500 hover:bg-blue-600" onclick="navigate('users')">Users</a>
+      <a href="#" class="nav-link bg-blue-500 hover:bg-blue-600" onclick="navigate('usage')">Usage</a>
+      <a href="#" class="nav-link bg-blue-500 hover:bg-blue-600" onclick="navigate('billing')">Billing</a>
+      <a href="#" class="nav-link bg-blue-500 hover:bg-blue-600" onclick="navigate('admin')">Admin</a>
+      <a href="#" class="nav-link bg-red-500 hover:bg-red-600" onclick="clearData()">Clear Data</a>
+    </nav>
+
+    <main>
+      <!-- Home -->
+      <section id="home" class="page active">
+        <h2 class="text-2xl font-semibold text-gray-800 mb-4">Welcome</h2>
+        <p class="text-gray-600">This is a demo Water Distribution System. Navigate through the tabs to manage users, record usage, view billing, and see reports.</p>
+        <div id="loading-message" class="mt-4 text-center text-blue-500">Loading...</div>
+      </section>
+
+      <!-- Users -->
+      <section id="users" class="page">
+        <h2 class="text-2xl font-semibold text-gray-800 mb-4">User Management</h2>
+        <form onsubmit="addUser(event)" class="flex gap-2 mb-4">
+          <input id="username" placeholder="User name" required class="flex-grow p-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <button class="bg-green-500 text-white p-2 rounded-lg hover:bg-green-600 transition-colors duration-300">Add User</button>
+        </form>
+        <ul id="userList" class="bg-gray-100 p-4 rounded-lg shadow-inner"></ul>
+      </section>
+
+      <!-- Usage -->
+      <section id="usage" class="page">
+        <h2 class="text-2xl font-semibold text-gray-800 mb-4">Record Usage</h2>
+        <form onsubmit="addUsage(event)" class="flex flex-col md:flex-row gap-2 mb-4">
+          <select id="usageUser" class="flex-grow p-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+          <input id="usageUnits" type="number" placeholder="Units" required class="flex-grow p-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <button class="bg-blue-500 text-white p-2 rounded-lg hover:bg-blue-600 transition-colors duration-300">Record</button>
+        </form>
+        <ul id="usageList" class="bg-gray-100 p-4 rounded-lg shadow-inner"></ul>
+      </section>
+
+      <!-- Billing -->
+      <section id="billing" class="page">
+        <h2 class="text-2xl font-semibold text-gray-800 mb-4">Billing</h2>
+        <ul id="billingList" class="bg-gray-100 p-4 rounded-lg shadow-inner"></ul>
+      </section>
+
+      <!-- Admin -->
+      <section id="admin" class="page">
+        <h2 class="text-2xl font-semibold text-gray-800 mb-4">Admin Panel</h2>
+        <div id="admin-area"></div>
+        <div class="space-y-8">
+          <div>
+            <h3 class="text-xl font-semibold text-gray-800 mb-2">Usage Report</h3>
+            <canvas id="usageChart" class="bg-white rounded-lg p-4 shadow-md"></canvas>
+          </div>
+          <div>
+            <h3 class="text-xl font-semibold text-gray-800 mb-2">Revenue Report</h3>
+            <canvas id="revenueChart" class="bg-white rounded-lg p-4 shadow-md"></canvas>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="text-center text-gray-400 text-sm mt-8">© 2025 Water Distribution System</footer>
+
+  <script type="module">
+    // Firebase Imports
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Global variables from Canvas
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+    const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+    let userId = null;
+    let db, auth;
+    
+    // --- Data Models ---
+    const RATE_PER_UNIT = 5.0; 
+    
+    // --- Init Firebase and Auth ---
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Initialize Firebase
+      const app = initializeApp(firebaseConfig);
+      db = getFirestore(app);
+      auth = getAuth(app);
+      
+      // Sign in with custom token or anonymously
+      if (initialAuthToken) {
+        await signInWithCustomToken(auth, initialAuthToken);
+      } else {
+        await signInAnonymously(auth);
+      }
+      
+      // Auth state listener
+      onAuthStateChanged(auth, (user) => {
+        if (user) {
+          userId = user.uid;
+          document.getElementById('user-info').textContent = `Authenticated User ID: ${userId}`;
+          document.getElementById('loading-message').style.display = 'none';
+          
+          // Start fetching data after authentication
+          setupRealtimeListeners();
+        } else {
+          document.getElementById('user-info').textContent = 'Not authenticated.';
+          document.getElementById('loading-message').style.display = 'block';
+        }
+        navigate('home');
+      });
+    });
+
+    // --- Firestore Collection Paths ---
+    function getUserCollectionRef(collectionName) {
+      return collection(db, 'artifacts', appId, 'users', userId, collectionName);
+    }
+    
+    // --- Real-time Listeners ---
+    let usageChartInstance, revenueChartInstance;
+
+    function setupRealtimeListeners() {
+      // Real-time listener for Users
+      onSnapshot(getUserCollectionRef('users'), (snapshot) => {
+        const users = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        renderUsers(users);
+        renderUsage(users, getUsageDataFromSnapshot());
+        renderBilling(users, getUsageDataFromSnapshot());
+        renderAdminArea(users, getUsageDataFromSnapshot());
+      });
+      
+      // Real-time listener for Usage
+      onSnapshot(getUserCollectionRef('usage'), (snapshot) => {
+        const users = getUserDataFromSnapshot();
+        const usageRecords = getUsageDataFromSnapshot();
+        renderUsage(users, usageRecords);
+        renderBilling(users, usageRecords);
+        renderAdminArea(users, usageRecords);
+      });
+    }
+    
+    // --- Data Retrieval from Snapshots ---
+    let cachedUsers = [];
+    let cachedUsage = [];
+
+    function getUserDataFromSnapshot() {
+      // Return cached data or fetch if needed
+      return cachedUsers;
+    }
+    
+    function getUsageDataFromSnapshot() {
+      // Return cached data or fetch if needed
+      return cachedUsage;
+    }
+
+    // This is a helper to get data from the snapshot and update our cache
+    function onUsersSnapshot(snapshot) {
+        cachedUsers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        renderUsers();
+    }
+
+    function onUsageSnapshot(snapshot) {
+        cachedUsage = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        renderUsage();
+    }
+
+    // Now, call the functions to get the initial data and start listening
+    onSnapshot(getUserCollectionRef('users'), onUsersSnapshot);
+    onSnapshot(getUserCollectionRef('usage'), onUsageSnapshot);
+
+    // --- Navigation ---
+    function navigate(page) {
+      document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+      document.getElementById(page).classList.add("active");
+      
+      // Update nav links
+      document.querySelectorAll('.nav-link').forEach(link => {
+        link.classList.remove('active');
+        if (link.textContent.toLowerCase().includes(page)) {
+          link.classList.add('active');
+        }
+      });
+    }
+
+    // --- Users ---
+    async function addUser(event) {
+      event.preventDefault();
+      const name = document.getElementById("username").value.trim();
+      const userList = await getDocs(getUserCollectionRef('users'));
+      const existingUser = userList.docs.find(doc => doc.data().name === name);
+
+      if (name && !existingUser) {
+        await addDoc(getUserCollectionRef('users'), { name });
+        document.getElementById("username").value = "";
+      } else if (existingUser) {
+        console.error("User already exists.");
+      }
+    }
+    
+    function renderUsers() {
+      const list = document.getElementById("userList");
+      const select = document.getElementById("usageUser");
+      
+      list.innerHTML = "";
+      select.innerHTML = "<option value='' disabled selected>Select User</option>";
+      
+      cachedUsers.forEach(u => {
+        list.innerHTML += `<li class="p-2 border-b last:border-0">${u.name}</li>`;
+        select.innerHTML += `<option value="${u.id}">${u.name}</option>`;
+      });
+    }
+
+    // --- Usage ---
+    async function addUsage(event) {
+      event.preventDefault();
+      const userId = document.getElementById("usageUser").value;
+      const units = parseFloat(document.getElementById("usageUnits").value);
+      
+      if (userId && !isNaN(units) && units > 0) {
+        await addDoc(getUserCollectionRef('usage'), { userId, units, ts: Date.now() });
+        document.getElementById("usageUnits").value = "";
+      } else {
+        console.error("Invalid input.");
+      }
+    }
+    
+    function renderUsage() {
+      const list = document.getElementById("usageList");
+      list.innerHTML = "";
+      
+      // Get the last 5 records
+      const recentUsage = cachedUsage.slice(-5).reverse();
+      
+      recentUsage.forEach(u => {
+        const user = cachedUsers.find(x => x.id == u.userId);
+        if (user) {
+          const date = new Date(u.ts).toLocaleDateString();
+          const time = new Date(u.ts).toLocaleTimeString();
+          list.innerHTML += `<li class="p-2 border-b last:border-0">${user.name}: ${u.units} units on ${date} at ${time}</li>`;
+        }
+      });
+    }
+
+    // --- Billing ---
+    function renderBilling() {
+      const list = document.getElementById("billingList");
+      list.innerHTML = "";
+      
+      const billingSummary = {};
+      
+      cachedUsage.forEach(u => {
+        const user = cachedUsers.find(x => x.id == u.userId);
+        if (user) {
+          const userName = user.name;
+          billingSummary[userName] = (billingSummary[userName] || 0) + u.units;
+        }
+      });
+
+      for (const userName in billingSummary) {
+        const totalUnits = billingSummary[userName];
+        const totalCost = totalUnits * RATE_PER_UNIT;
+        list.innerHTML += `<li class="p-2 border-b last:border-0">
+          <span class="font-bold">${userName}</span>: Total Usage: ${totalUnits} units | Total Due: <span class="text-green-600 font-bold">$${totalCost.toFixed(2)}</span>
+        </li>`;
+      }
+    }
+    
+    // --- Admin + Charts ---
+    function renderAdminArea() {
+      // Chart: Usage
+      const usageByUser = {};
+      cachedUsage.forEach(u => {
+        usageByUser[u.userId] = (usageByUser[u.userId] || 0) + u.units;
+      });
+      const labels = cachedUsers.map(u => u.name);
+      const data = cachedUsers.map(u => usageByUser[u.id] || 0);
+      
+      const ctx1 = document.getElementById("usageChart").getContext("2d");
+      if (usageChartInstance) usageChartInstance.destroy();
+      usageChartInstance = new Chart(ctx1, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [{ label: "Water Usage (Units)", data, backgroundColor: "#3b82f6" }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+
+      // Chart: Revenue
+      const revenueByUser = {};
+      cachedUsage.forEach(u => {
+        revenueByUser[u.userId] = (revenueByUser[u.userId] || 0) + u.units * RATE_PER_UNIT;
+      });
+      const revData = cachedUsers.map(u => revenueByUser[u.id] || 0);
+      
+      const ctx2 = document.getElementById("revenueChart").getContext("2d");
+      if (revenueChartInstance) revenueChartInstance.destroy();
+      revenueChartInstance = new Chart(ctx2, {
+        type: "pie",
+        data: {
+          labels,
+          datasets: [{ label: "Revenue ($)", data: revData, backgroundColor: ["#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#8b5cf6"] }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+        }
+      });
+    }
+    
+    // --- Clear Data ---
+    async function clearData() {
+      // First, get all documents to delete
+      const userDocs = await getDocs(getUserCollectionRef('users'));
+      const usageDocs = await getDocs(getUserCollectionRef('usage'));
+
+      // Delete all user documents
+      userDocs.forEach(async (doc) => {
+        await deleteDoc(doc.ref);
+      });
+      
+      // Delete all usage documents
+      usageDocs.forEach(async (doc) => {
+        await deleteDoc(doc.ref);
+      });
+      
+      // Clear local caches
+      cachedUsers = [];
+      cachedUsage = [];
+
+      // Update UI
+      renderUsers();
+      renderUsage();
+      renderBilling();
+      renderAdminArea();
+
+      console.log('All data cleared from Firestore.');
+      navigate('home');
+    }
+
+  </script>
+</body>
+</html>
